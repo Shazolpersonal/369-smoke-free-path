@@ -300,6 +300,6 @@ describe('Positive Observations: Good Practices Confirmed', () => {
 
     test('TextInput placeholder uses i18n translation key in task screen', () => {
         const taskSource = readSource('app/task/[slot].tsx');
-        expect(taskSource).toContain("placeholder={t('task.placeholder')}");
+        expect(taskSource).toMatch(/placeholder=\{t\(['"]task\.placeholder['"]\)\}/);
     });
 });

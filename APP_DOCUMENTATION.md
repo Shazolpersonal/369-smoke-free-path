@@ -1,7 +1,7 @@
 # 369 Smoke-Free Path — Complete Technical Documentation
 
 ## 1. Executive Summary
-This application is a React Native mobile app built with Expo, designed to help users quit smoking over a 41-day journey incorporating the 369 manifestation method and Islamic values. It supports both English and Bengali languages, uses Expo Router for file-based navigation, and persists data via AsyncStorage. It incorporates interactive features such as daily tasks, progress rings, achievements, and notifications.
+This application is a React Native mobile app built with Expo, designed to help users quit smoking over a 41-day journey following the book's own rule (writing the pledge 3 times in the morning, 6 at noon and 9 at night) and Islamic values. It supports both English and Bengali languages, uses Expo Router for file-based navigation, and persists data via AsyncStorage. It incorporates interactive features such as daily tasks, progress rings, achievements, and notifications.
 
 ## 2. Project Structure
 ```
@@ -200,7 +200,7 @@ confetti animations, and donation prompt.
 - Real-time 3-color highlighting (green/red/faded)
 - Animated border color on input (green/red/neutral)
 - Accuracy % display with contextual hints
-- Auto-submit at 100%, manual submit at 80%+
+- Percentage shown is writing progress (typed graphemes / total), not accuracy. Manual submit at 80%+ progress with no mistakes; auto-submit at 100%
 - Brief success flash between repetitions
 - Final success screen with confetti and donation prompt
 - Haptic feedback on completion

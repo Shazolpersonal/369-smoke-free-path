@@ -5,12 +5,14 @@
  * Uses StyleSheet for dark theme consistency.
  */
 
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
   ScrollView,
   StatusBar,
   StyleSheet,
+  Switch,
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,10 +21,47 @@ import { Target, Clock, BookOpen, ArrowLeft } from "lucide-react-native";
 import { getFontFamily } from "../utils/fonts";
 import { COLORS } from "../utils/theme";
 import { useLanguage } from "../contexts/LanguageContext";
+import {
+  getRemindersEnabled,
+  setRemindersEnabled,
+} from "../utils/reminderPreference";
+import {
+  scheduleDailyReminders,
+  cancelAllNotifications,
+} from "../utils/scheduler";
+import { checkAndRequestPermission } from "../utils/permissionManager";
 
 export default function Guide() {
   const { t, language } = useLanguage();
   const router = useRouter();
+  const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    getRemindersEnabled().then((v) => {
+      if (alive) setRemindersOn(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const onToggleReminders = async (value: boolean) => {
+    setRemindersOn(value);
+    try {
+      await setRemindersEnabled(value);
+      if (value) {
+        const permission = await checkAndRequestPermission();
+        if (permission === "granted") {
+          await scheduleDailyReminders(language);
+        }
+      } else {
+        await cancelAllNotifications();
+      }
+    } catch {
+      // Preference is saved; scheduling retries on next app start.
+    }
+  };
 
   return (
     <SafeAreaView style={s.container}>
@@ -383,6 +422,73 @@ export default function Guide() {
           </View>
         </View>
 
+        {/* Section 5: Daily reminders on/off */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text
+              style={[
+                s.sectionTitle,
+                { fontFamily: getFontFamily("bold", language) },
+              ]}
+            >
+              {t("guide.reminders.title")}
+            </Text>
+          </View>
+          <View style={s.card}>
+            <Text
+              style={[
+                s.bodyText,
+                { fontFamily: getFontFamily("regular", language) },
+              ]}
+            >
+              {t("guide.reminders.body")}
+            </Text>
+            <View style={s.reminderRow}>
+              <Text
+                style={[
+                  s.bodyText,
+                  { flex: 1, fontFamily: getFontFamily("semibold", language) },
+                ]}
+              >
+                {remindersOn
+                  ? t("guide.reminders.on")
+                  : t("guide.reminders.off")}
+              </Text>
+              <Switch
+                value={remindersOn === true}
+                disabled={remindersOn === null}
+                onValueChange={onToggleReminders}
+                accessibilityLabel={t("guide.reminders.title")}
+                trackColor={{ false: "rgba(255,255,255,0.2)", true: COLORS.success }}
+              />
+            </View>
+          </View>
+        </View>
+
+        {/* Section 6: About / author */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text
+              style={[
+                s.sectionTitle,
+                { fontFamily: getFontFamily("bold", language) },
+              ]}
+            >
+              {t("guide.about.title")}
+            </Text>
+          </View>
+          <View style={s.card}>
+            <Text
+              style={[
+                s.bodyText,
+                { fontFamily: getFontFamily("regular", language) },
+              ]}
+            >
+              {t("guide.about.body")}
+            </Text>
+          </View>
+        </View>
+
         {/* Final Encouragement */}
         <View style={[s.section, { paddingBottom: 16 }]}>
           <View style={s.encouragementCard}>
@@ -505,6 +611,12 @@ const s = StyleSheet.create({
     color: "rgba(255,255,255,0.7)",
     lineHeight: 24,
     flex: 1,
+  },
+  reminderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 16,
+    gap: 12,
   },
   encouragementCard: {
     backgroundColor: "rgba(16, 185, 129, 0.08)",

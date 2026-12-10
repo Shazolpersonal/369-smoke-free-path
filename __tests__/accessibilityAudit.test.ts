@@ -137,7 +137,7 @@ describe('Accessibility: TextInput placeholder — task screen', () => {
 
     test('placeholder uses i18n translation key (not hardcoded string)', () => {
         // placeholder should use t('task.placeholder') for proper localization
-        expect(source).toContain("placeholder={t('task.placeholder')}");
+        expect(source).toMatch(/placeholder=\{t\(['"]task\.placeholder['"]\)\}/);
     });
 
     test('GOOD PRACTICE: TextInput has placeholder for screen reader and user guidance', () => {

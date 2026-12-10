@@ -6,6 +6,7 @@ import { registerWatchdog, unregisterWatchdog } from './watchdog';
 import { registerBootReceiver } from './bootReceiver';
 import { startAppStateChecker } from './appStateChecker';
 import { Language } from '../i18n';
+import { getRemindersEnabled } from './reminderPreference';
 
 // ─── Guards ───────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,14 @@ export async function initNotificationSystem(config: { language: Language }): Pr
   if (IS_EXPO_GO || Platform.OS === 'web') return;
 
   await setupNotificationChannel();
+
+  // User turned reminders off in-app: do not nag for permission or schedule.
+  if (!(await getRemindersEnabled())) {
+    await registerWatchdog();
+    registerBootReceiver();
+    appStateCleanup = startAppStateChecker(config.language);
+    return;
+  }
 
   const permission = await checkAndRequestPermission();
 

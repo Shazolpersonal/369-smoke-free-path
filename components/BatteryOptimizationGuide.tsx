@@ -47,14 +47,14 @@ const GUIDES: Record<Manufacturer, GuideData> = {
       ],
       bn: [
         'Settings → Apps খুলুন',
-        '"369 Smoke-Free Path" খুঁজুন',
+        '"৩৬৯ ধোঁয়া-মুক্ত পথ" খুঁজুন',
         'Battery → "Unrestricted" নির্বাচন করুন',
         'Settings → Battery → Background usage limits → Never sleeping apps → এই অ্যাপটি যোগ করুন',
       ],
     },
     settingsPath: {
       en: 'Settings → Apps → 369 Smoke-Free Path → Battery → Unrestricted',
-      bn: 'Settings → Apps → 369 Smoke-Free Path → Battery → Unrestricted',
+      bn: 'Settings → Apps → ৩৬৯ ধোঁয়া-মুক্ত পথ → Battery → Unrestricted',
     },
   },
   xiaomi: {
@@ -68,14 +68,14 @@ const GUIDES: Record<Manufacturer, GuideData> = {
       ],
       bn: [
         'Settings → Apps → Manage apps খুলুন',
-        '"369 Smoke-Free Path" খুঁজুন',
+        '"৩৬৯ ধোঁয়া-মুক্ত পথ" খুঁজুন',
         'Battery saver → "No restrictions" নির্বাচন করুন',
         'Settings → Battery & performance → App battery saver → এই অ্যাপ খুঁজুন → No restrictions',
       ],
     },
     settingsPath: {
       en: 'Settings → Apps → Manage apps → 369 Smoke-Free Path → Battery saver → No restrictions',
-      bn: 'Settings → Apps → Manage apps → 369 Smoke-Free Path → Battery saver → No restrictions',
+      bn: 'Settings → Apps → Manage apps → ৩৬৯ ধোঁয়া-মুক্ত পথ → Battery saver → No restrictions',
     },
   },
   oneplus: {
@@ -90,13 +90,13 @@ const GUIDES: Record<Manufacturer, GuideData> = {
       bn: [
         'Settings → Battery খুলুন',
         'Battery optimization-এ ট্যাপ করুন',
-        '"369 Smoke-Free Path" খুঁজুন',
+        '"৩৬৯ ধোঁয়া-মুক্ত পথ" খুঁজুন',
         '"Don\'t optimize" নির্বাচন করুন',
       ],
     },
     settingsPath: {
       en: 'Settings → Battery → Battery optimization → 369 Smoke-Free Path → Don\'t optimize',
-      bn: 'Settings → Battery → Battery optimization → 369 Smoke-Free Path → Don\'t optimize',
+      bn: 'Settings → Battery → Battery optimization → ৩৬৯ ধোঁয়া-মুক্ত পথ → Don\'t optimize',
     },
   },
   huawei: {
@@ -111,7 +111,7 @@ const GUIDES: Record<Manufacturer, GuideData> = {
       ],
       bn: [
         'Settings → Apps খুলুন',
-        '"369 Smoke-Free Path" খুঁজুন',
+        '"৩৬৯ ধোঁয়া-মুক্ত পথ" খুঁজুন',
         'Battery-তে ট্যাপ করুন',
         '"Power-intensive prompt" বন্ধ করুন',
         '"Run in background" চালু করুন',
@@ -119,7 +119,7 @@ const GUIDES: Record<Manufacturer, GuideData> = {
     },
     settingsPath: {
       en: 'Settings → Apps → 369 Smoke-Free Path → Battery',
-      bn: 'Settings → Apps → 369 Smoke-Free Path → Battery',
+      bn: 'Settings → Apps → ৩৬৯ ধোঁয়া-মুক্ত পথ → Battery',
     },
   },
   generic: {
@@ -133,14 +133,14 @@ const GUIDES: Record<Manufacturer, GuideData> = {
       ],
       bn: [
         'Settings → Apps খুলুন',
-        '"369 Smoke-Free Path" খুঁজুন',
+        '"৩৬৯ ধোঁয়া-মুক্ত পথ" খুঁজুন',
         'Battery → "Unrestricted" (বা অনুরূপ বিকল্প) নির্বাচন করুন',
         'Background activity অনুমোদিত আছে কিনা নিশ্চিত করুন',
       ],
     },
     settingsPath: {
       en: 'Settings → Apps → 369 Smoke-Free Path → Battery → Unrestricted',
-      bn: 'Settings → Apps → 369 Smoke-Free Path → Battery → Unrestricted',
+      bn: 'Settings → Apps → ৩৬৯ ধোঁয়া-মুক্ত পথ → Battery → Unrestricted',
     },
   },
 };

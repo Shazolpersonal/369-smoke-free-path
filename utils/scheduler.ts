@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { getNotificationContent } from './contentRotator';
 import { Language } from '../i18n';
+import { getRemindersEnabled } from './reminderPreference';
 import { TimeSlot } from '../types';
 
 // ─── Guards ──────────────────────────────────────────────────────────────────
@@ -62,6 +63,12 @@ export async function scheduleDailyReminders(language: Language): Promise<Schedu
   try {
     // Cancel all existing scheduled notifications first
     await Notifications.cancelAllScheduledNotificationsAsync();
+
+    // Respect the user's in-app reminder on/off choice: when off, nothing
+    // is scheduled (watchdog/boot/app-state rescheduling lands here too).
+    if (!(await getRemindersEnabled())) {
+      return { success: true, scheduledAt: Date.now() };
+    }
 
     // Schedule 3 daily notifications — one per time slot
     for (const { slot, hour, minute } of TIME_SLOTS) {
