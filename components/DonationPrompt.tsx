@@ -1,144 +1,103 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import Animated, { FadeIn, SlideInUp } from 'react-native-reanimated';
-import { Heart, Copy } from 'lucide-react-native';
-import * as Clipboard from 'expo-clipboard';
+import Animated, { SlideInUp } from 'react-native-reanimated';
+import { Heart } from 'lucide-react-native';
 
 import { useLanguage } from '../contexts/LanguageContext';
-import { shouldShowDonationPrompt, markDonationPromptShown, PAYMENT_METHODS } from '../utils/donationConfig';
+import { useProgress } from '../contexts/ProgressContext';
+import { getDonationMilestonePrompt } from '../utils/donationConfig';
+import { isDayComplete, requiredMaskForDate } from '../utils/progressData';
+import { formatNumberByLanguage } from '../utils/bengaliNumber';
 import { getFontFamily } from '../utils/fonts';
-import { BottomSheet } from './BottomSheet';
-import { showToast } from './Toast';
-import { logError } from '../utils/logger';
+import { DonationSheet, DONATION_COLORS } from './DonationSheet';
 
 /**
- * A gentle donation prompt shown after task completion.
- * Appears at most ONCE per day — not on every completion.
- * Replaces the old interstitial ad with something meaningful.
+ * A calm Sadaqah invitation on the task-completion screen — only when
+ * a completed-days milestone (7, 21, 41, 82, 123, 205, 287, 369) is
+ * reached, and only once per milestone. Never daily. "Later" is always
+ * there, and the milestone is recorded as shown either way, so the
+ * invitation never repeats or nags.
  */
 export function DonationPrompt() {
     const { t, language } = useLanguage();
-    const [visible, setVisible] = useState(false);
+    const { dailyProgress, startDate, firstDayRequiredMask } = useProgress();
+    const [milestone, setMilestone] = useState<number | null>(null);
+    const [dismissed, setDismissed] = useState(false);
     const [sheetVisible, setSheetVisible] = useState(false);
-    const f = (weight: 'regular' | 'medium' | 'semibold' | 'bold') => getFontFamily(language, weight);
+    const f = (weight: 'regular' | 'medium' | 'semibold' | 'bold') =>
+        getFontFamily(language, weight);
+
+    const completedDays = useMemo(
+        () =>
+            Object.entries(dailyProgress).filter(([dateKey, progress]) =>
+                isDayComplete(
+                    progress,
+                    requiredMaskForDate(dateKey, startDate, firstDayRequiredMask)
+                )
+            ).length,
+        [dailyProgress, startDate, firstDayRequiredMask]
+    );
 
     useEffect(() => {
         let mounted = true;
-        (async () => {
-            const shouldShow = await shouldShowDonationPrompt();
-            if (mounted && shouldShow) {
-                setVisible(true);
-                await markDonationPromptShown();
-            }
-        })();
-        return () => { mounted = false; };
-    }, []);
+        getDonationMilestonePrompt(completedDays).then((due) => {
+            if (mounted && due !== null) setMilestone(due);
+        });
+        return () => {
+            mounted = false;
+        };
+        // Re-decide when completedDays changes: the success screen can
+        // appear a moment before today's completion is recorded, and
+        // the milestone must not be missed because of that ordering.
+        // The stored tracker guarantees each milestone shows only once.
+    }, [completedDays]);
 
-    if (!visible) return null;
+    if (milestone === null || dismissed) return null;
 
     return (
         <>
-            <Animated.View entering={SlideInUp.delay(800).duration(500).springify()} style={styles.container}>
-                <View style={styles.divider} />
+            <Animated.View
+                entering={SlideInUp.delay(800).duration(500).springify()}
+                style={styles.container}
+            >
                 <View style={styles.iconRow}>
-                    <Heart size={16} color="#D4A847" fill="#D4A847" />
+                    <Heart
+                        size={20}
+                        color={DONATION_COLORS.gold}
+                        fill={DONATION_COLORS.gold}
+                    />
                 </View>
                 <Text style={[styles.message, { fontFamily: f('regular') }]}>
-                    {t('donation.completionMessage')}
+                    {t('donation.milestoneMessage', {
+                        days: formatNumberByLanguage(milestone, language),
+                    })}
                 </Text>
                 <TouchableOpacity
                     onPress={() => setSheetVisible(true)}
-                    activeOpacity={0.7}
+                    activeOpacity={0.85}
                     style={styles.supportButton}
                     accessibilityRole="button"
                     accessibilityLabel={t('donation.supportButton')}
                 >
-                    <Heart size={14} color="#D4A847" />
+                    <Heart size={16} color={DONATION_COLORS.green} />
                     <Text style={[styles.supportButtonText, { fontFamily: f('bold') }]}>
                         {t('donation.supportButton')}
                     </Text>
                 </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => setDismissed(true)}
+                    activeOpacity={0.8}
+                    style={styles.laterButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('donation.later')}
+                >
+                    <Text style={[styles.laterButtonText, { fontFamily: f('semibold') }]}>
+                        {t('donation.later')}
+                    </Text>
+                </TouchableOpacity>
             </Animated.View>
 
-            <BottomSheet visible={sheetVisible} onClose={() => setSheetVisible(false)}>
-                <View style={styles.sheetContent}>
-                    <View style={styles.sheetIconWrap}>
-                        <Heart size={28} color="#D4A847" fill="#D4A847" />
-                    </View>
-                    <Text style={[styles.sheetTitle, { fontFamily: f('bold') }]}>
-                        {t('donation.sheetTitle')}
-                    </Text>
-                    <Text style={[styles.sheetDescription, { fontFamily: f('regular') }]}>
-                        {t('donation.sheetDescription')}
-                    </Text>
-
-                    <View style={styles.methodsContainer}>
-                        {PAYMENT_METHODS.map((method) => (
-                            <View key={method.id} style={styles.methodCard}>
-                                <View style={styles.methodHeader}>
-                                    <Text style={styles.methodEmoji}>{method.emoji}</Text>
-                                    <Text style={[styles.methodLabel, { fontFamily: f('semibold') }]}>
-                                        {language === 'bn' ? method.labelBn : method.label}
-                                    </Text>
-                                </View>
-                                <TouchableOpacity
-                                    activeOpacity={0.6}
-                                    onPress={async () => {
-                                        try {
-                                            await Clipboard.setStringAsync(method.number);
-                                            showToast({
-                                                message: t('donation.copiedMessage').replace('{{number}}', method.number),
-                                                type: 'success'
-                                            });
-                                        } catch (error) {
-                                            logError('[DonationPrompt] Clipboard.setStringAsync failed', error);
-                                            showToast({
-                                                message: 'Failed to copy to clipboard',
-                                                type: 'error'
-                                            });
-                                        }
-                                    }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={t('donation.numberLabel')}
-                                    accessibilityHint="Copies the number to clipboard"
-                                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                                >
-                                    <Text
-                                        style={[styles.methodNumber, { fontFamily: f('bold') }]}
-                                    >
-                                        {method.number}
-                                    </Text>
-                                    <Copy size={14} color="rgba(255,255,255,0.6)" />
-                                </TouchableOpacity>
-                                <Text style={[styles.methodType, { fontFamily: f('medium') }]}>
-                                    ({language === 'bn' ? method.typeBn : method.type})
-                                </Text>
-                            </View>
-                        ))}
-                    </View>
-
-                    <Text style={[styles.howToText, { fontFamily: f('semibold') }]}>
-                        {t('donation.howToSend')}
-                    </Text>
-
-                    <Text style={[styles.sheetDua, { fontFamily: f('medium') }]}>
-                        {t('donation.dua')}
-                    </Text>
-
-                    <TouchableOpacity
-                        onPress={() => setSheetVisible(false)}
-                        activeOpacity={0.8}
-                        style={styles.closeButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('donation.close')}
-                    >
-                        <Text style={[styles.closeButtonText, { fontFamily: f('bold') }]}>
-                            {t('donation.close')}
-                        </Text>
-                    </TouchableOpacity>
-                </View>
-            </BottomSheet>
+            <DonationSheet visible={sheetVisible} onClose={() => setSheetVisible(false)} />
         </>
     );
 }
@@ -146,136 +105,50 @@ export function DonationPrompt() {
 const styles = StyleSheet.create({
     container: {
         alignItems: 'center',
+        width: '100%',
         marginTop: 20,
+        backgroundColor: DONATION_COLORS.green,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: 'rgba(212, 168, 71, 0.35)',
         paddingHorizontal: 20,
-    },
-    divider: {
-        width: 40,
-        height: 2,
-        backgroundColor: 'rgba(212, 168, 71, 0.2)',
-        borderRadius: 1,
-        marginBottom: 16,
+        paddingVertical: 20,
     },
     iconRow: {
-        marginBottom: 8,
+        marginBottom: 10,
     },
     message: {
-        fontSize: 13,
-        color: 'rgba(255, 255, 255, 0.45)',
+        fontSize: 14,
+        color: DONATION_COLORS.cream,
         textAlign: 'center',
-        lineHeight: 20,
-        marginBottom: 12,
-        paddingHorizontal: 12,
+        lineHeight: 22,
+        marginBottom: 16,
     },
     supportButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        backgroundColor: 'rgba(212, 168, 71, 0.1)',
-        paddingVertical: 10,
+        justifyContent: 'center',
+        gap: 8,
+        width: '100%',
+        minHeight: 52,
+        backgroundColor: DONATION_COLORS.gold,
         paddingHorizontal: 20,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: 'rgba(212, 168, 71, 0.2)',
+        borderRadius: 14,
     },
     supportButtonText: {
-        fontSize: 13,
-        color: '#D4A847',
-    },
-
-    // ─── Bottom Sheet (shared styling with DonationBanner) ───
-    sheetContent: {
-        alignItems: 'center',
-        paddingBottom: 8,
-    },
-    sheetIconWrap: {
-        width: 56,
-        height: 56,
-        borderRadius: 28,
-        backgroundColor: 'rgba(212, 168, 71, 0.1)',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 16,
-    },
-    sheetTitle: {
-        fontSize: 20,
-        color: '#D4A847',
-        marginBottom: 12,
-        textAlign: 'center',
-    },
-    sheetDescription: {
-        fontSize: 14,
-        color: 'rgba(255,255,255,0.6)',
-        lineHeight: 22,
-        textAlign: 'center',
-        paddingHorizontal: 8,
-        marginBottom: 20,
-    },
-    methodsContainer: {
-        flexDirection: 'row',
-        justifyContent: 'center',
-        gap: 12,
-        width: '100%',
-        marginBottom: 16,
-    },
-    methodCard: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#1E293B',
-        paddingVertical: 14,
-        paddingHorizontal: 8,
-        borderRadius: 14,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
-    },
-    methodHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 8,
-    },
-    methodEmoji: {
-        fontSize: 16,
-    },
-    methodLabel: {
-        fontSize: 14,
-        color: '#FFFFFF',
-    },
-    methodNumber: {
         fontSize: 15,
-        color: '#D4A847',
-        marginBottom: 2,
-        letterSpacing: 0.5,
+        color: DONATION_COLORS.green,
     },
-    methodType: {
-        fontSize: 12,
-        color: 'rgba(255,255,255,0.5)',
-    },
-    howToText: {
-        fontSize: 13,
-        color: 'rgba(255,255,255,0.5)',
-        textAlign: 'center',
-        marginBottom: 20,
-        paddingHorizontal: 16,
-    },
-    sheetDua: {
-        fontSize: 13,
-        color: '#94A3B8',
-        textAlign: 'center',
-        fontStyle: 'italic',
-        marginBottom: 20,
-        paddingHorizontal: 16,
-    },
-    closeButton: {
+    laterButton: {
         width: '100%',
-        padding: 14,
-        borderRadius: 14,
+        minHeight: 48,
         alignItems: 'center',
-        backgroundColor: 'rgba(212, 168, 71, 0.1)',
+        justifyContent: 'center',
+        marginTop: 6,
+        borderRadius: 14,
     },
-    closeButtonText: {
-        color: '#D4A847',
+    laterButtonText: {
         fontSize: 15,
+        color: DONATION_COLORS.paleGold,
     },
 });

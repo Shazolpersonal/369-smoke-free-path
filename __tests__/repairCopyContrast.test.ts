@@ -6,7 +6,7 @@
  * - Main button / text colour pairs pass WCAG 4.5:1.
  * - Bengali copy uses one consistent word set and আপনি address, with
  *   no guaranteed-effect claims.
- * - Version is 1.0.1 / versionCode 2 everywhere.
+ * - Version is 1.0.2 / versionCode 3 everywhere.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -122,12 +122,12 @@ describe('Bengali copy consistency', () => {
 });
 
 describe('Version and project health', () => {
-    test('app.json and package.json agree on 1.0.1, versionCode 2', () => {
+    test('app.json and package.json agree on 1.0.2, versionCode 3', () => {
         const appJson = JSON.parse(read('app.json'));
         const pkg = JSON.parse(read('package.json'));
-        expect(appJson.expo.version).toBe('1.0.1');
-        expect(appJson.expo.android.versionCode).toBe(2);
-        expect(pkg.version).toBe('1.0.1');
+        expect(appJson.expo.version).toBe('1.0.2');
+        expect(appJson.expo.android.versionCode).toBe(3);
+        expect(pkg.version).toBe('1.0.2');
     });
 
     test('.gitignore covers plain .env', () => {

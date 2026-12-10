@@ -3,7 +3,7 @@
     "name": "৩৬৯ ধোঁয়া-মুক্ত পথ",
     "slug": "369-smoke-free-path",
     "owner": "shazolislam",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -26,7 +26,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.smokefreepath.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE",

@@ -39,6 +39,7 @@ import {
   PermissionStatus,
 } from "../utils/permissionManager";
 import { BackupSection } from "../components/BackupSection";
+import { DonationGuideCard } from "../components/DonationGuideCard";
 
 export default function Guide() {
   const { t, language } = useLanguage();
@@ -553,6 +554,9 @@ export default function Guide() {
 
         {/* Backup / restore progress */}
         <BackupSection />
+
+        {/* Sadaqah — always available here, never pushed */}
+        <DonationGuideCard />
 
         {/* Section 6: About / author */}
         <View style={s.section}>
