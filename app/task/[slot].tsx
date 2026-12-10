@@ -28,6 +28,7 @@ import {
   Keyboard,
   StyleSheet,
   TouchableOpacity,
+  AppState,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Platform } from "react-native";
@@ -79,6 +80,17 @@ import {
   FINAL_CONFETTI_DURATION,
 } from "../../utils/animations";
 import { useLanguage } from "../../contexts/LanguageContext";
+import {
+  getCurrentSlot,
+  getTodayEffectiveDateKey,
+  getSlotStartTimeColloquial,
+} from "../../utils/timeSlotManager";
+import {
+  loadTaskDraft,
+  saveTaskDraft,
+  clearTaskDraft,
+} from "../../utils/taskDraft";
+import { getTaskAccess, isValidTimeSlot, isBulkInsert } from "../../utils/taskGuard";
 
 // Minimum accuracy percentage to enable submit button
 const MIN_ACCURACY_PERCENT = 80;
@@ -86,11 +98,17 @@ const MIN_ACCURACY_PERCENT = 80;
 export default function TaskInputScreen() {
   const { slot } = useLocalSearchParams<{ slot: string }>();
   const router = useRouter();
-  const { totalElapsedDays, completeTask } = useProgress();
+  const progress = useProgress();
+  const { totalElapsedDays, completeTask } = progress;
+  const isProgressLoading = progress.isLoading === true;
   const { t, language } = useLanguage();
+  const isBn = language === "bn";
 
   // ===== 1. DATA & STATE SETUP =====
-  const timeSlot = slot as TimeSlot;
+  // ভুল স্লট নাম এলে পর্দা ভাঙবে না — নিচে সহজ ভাষায় কারণ দেখানো হবে।
+  // হিসাবের জন্য নিরাপদ মান ধরা হয়, কিন্তু লেখা/জমা বন্ধ থাকে।
+  const slotIsValid = isValidTimeSlot(slot);
+  const timeSlot: TimeSlot = slotIsValid ? slot : "morning";
   const targetCount = getTargetCount(timeSlot);
   // Memoize targetText with language as explicit dependency so affirmation
   // always reflects the current app language (Bug 3 fix: language prop propagation)
@@ -106,9 +124,22 @@ export default function TaskInputScreen() {
   const [showBriefFlash, setShowBriefFlash] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
   const [showFinalConfetti, setShowFinalConfetti] = useState(false);
+  // খসড়া ফিরিয়ে আনা হয়েছে কিনা / একবারে বড় লেখা বসানোর চেষ্টা হয়েছে কিনা
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [pasteRejected, setPasteRejected] = useState(false);
+  // বেলার যাচাই আবার চালানোর জন্য ঘড়ির টিক (প্রতি ৩০ সেকেন্ডে)
+  const [clockTick, setClockTick] = useState(0);
 
   // Ref to prevent duplicate submissions
   const isSubmitting = useRef(false);
+  // খসড়া: একবারই ফেরানো হবে, ফেরানোর আগে সংরক্ষণ চালু হবে না
+  const draftLoadAttempted = useRef(false);
+  const [draftReady, setDraftReady] = useState(false);
+  const userEditedRef = useRef(false);
+  const sessionFinishedRef = useRef(false);
+  // অ্যাপ পেছনে গেলে তৎক্ষণাৎ সংরক্ষণের জন্য সর্বশেষ মান
+  const latestDraftRef = useRef({ completedCount: 0, inputText: "" });
+  latestDraftRef.current = { completedCount, inputText };
 
   // Animation values
   const successOpacity = useSharedValue(0);
@@ -131,6 +162,116 @@ export default function TaskInputScreen() {
   const highlightSegments = useMemo(() => {
     return getHighlightSegments(inputText, displayText);
   }, [inputText, displayText]);
+
+  // ===== বেলার যাচাই =====
+  // স্লট এখন খোলা ও আজকের এই বেলা অসম্পন্ন না হলে লেখা/জমা যাবে না।
+  // শেষ সফল পর্দা দেখানোর সময় এই যাচাই সাফল্যের পর্দা লুকাবে না।
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick((n) => n + 1), 30000);
+    // টেস্ট পরিবেশে টাইমার যেন প্রক্রিয়া আটকে না রাখে (ফোনে কোনো প্রভাব নেই)
+    (timer as unknown as { unref?: () => void })?.unref?.();
+    return () => clearInterval(timer);
+  }, []);
+
+  const completedToday = slotIsValid
+    ? progress.getProgressForDate?.(getTodayEffectiveDateKey())?.[timeSlot] === true
+    : false;
+
+  const access = useMemo(() => {
+    if (showSuccess || sessionFinishedRef.current) {
+      return { allowed: true as const, slot: timeSlot };
+    }
+    return getTaskAccess(slot, {
+      currentSlot: getCurrentSlot(),
+      completedToday,
+    });
+    // clockTick বদলালে সময় আবার যাচাই হয়
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot, timeSlot, completedToday, showSuccess, clockTick]);
+
+  // ===== অর্ধেক সেশনের খসড়া ফিরিয়ে আনা =====
+  useEffect(() => {
+    if (draftLoadAttempted.current) return;
+    if (!slotIsValid || isProgressLoading) return;
+    if (!access.allowed) {
+      // বেলা বন্ধ/সম্পন্ন হলে খসড়া ফেরানো হবে না;
+      // সম্পন্ন বেলার পুরনো খসড়া থাকলে মুছে ফেলা হয়
+      if (access.reason === "completed") {
+        clearTaskDraft();
+      }
+      draftLoadAttempted.current = true;
+      setDraftReady(true);
+      return;
+    }
+    draftLoadAttempted.current = true;
+    let cancelled = false;
+    (async () => {
+      const draft = await loadTaskDraft({
+        dateKey: getTodayEffectiveDateKey(),
+        slot: timeSlot,
+        targetCount,
+      });
+      if (cancelled) return;
+      // খসড়া আসার আগেই ব্যবহারকারী লিখতে শুরু করলে তার লেখা মোছা হবে না
+      if (draft && !userEditedRef.current) {
+        setCompletedCount(draft.completedCount);
+        // ভাষা বদলে গেলে আগের ভাষার চলতি লেখা ফেরানো হয় না, বার সংখ্যা থাকে
+        setInputText(draft.language === language ? draft.inputText : "");
+        setDraftRestored(true);
+      }
+      setDraftReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [slotIsValid, isProgressLoading, access, timeSlot, targetCount, language]);
+
+  // ===== খসড়া সংরক্ষণ (লেখা বদলালে, অল্প দেরিতে) =====
+  useEffect(() => {
+    if (!draftReady || !slotIsValid || sessionFinishedRef.current) return;
+    const timer = setTimeout(() => {
+      if (sessionFinishedRef.current) return;
+      if (completedCount === 0 && inputText.length === 0) {
+        clearTaskDraft();
+        return;
+      }
+      saveTaskDraft({
+        version: 1,
+        dateKey: getTodayEffectiveDateKey(),
+        slot: timeSlot,
+        language,
+        completedCount,
+        inputText,
+        updatedAt: Date.now(),
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [draftReady, slotIsValid, timeSlot, language, completedCount, inputText]);
+
+  // অ্যাপ পেছনে গেলে বা পর্দা ছাড়লে তৎক্ষণাৎ সংরক্ষণ
+  useEffect(() => {
+    const saveNow = () => {
+      if (!draftReady || !slotIsValid || sessionFinishedRef.current) return;
+      const { completedCount: count, inputText: text } = latestDraftRef.current;
+      if (count === 0 && text.length === 0) return;
+      saveTaskDraft({
+        version: 1,
+        dateKey: getTodayEffectiveDateKey(),
+        slot: timeSlot,
+        language,
+        completedCount: count,
+        inputText: text,
+        updatedAt: Date.now(),
+      });
+    };
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background" || state === "inactive") saveNow();
+    });
+    return () => {
+      subscription.remove();
+      saveNow();
+    };
+  }, [draftReady, slotIsValid, timeSlot, language]);
 
   // Shake animation for incorrect input
   const shakeOffset = useSharedValue(0);
@@ -175,13 +316,51 @@ export default function TaskInputScreen() {
 
   // ===== NAVIGATION CALLBACK =====
   const navigateBack = useCallback(() => {
-    router.back();
+    if (router.canGoBack?.()) {
+      router.back();
+    } else if (router.replace) {
+      router.replace("/");
+    } else {
+      router.back();
+    }
   }, [router]);
+
+  // ===== লেখা বদল: একবারে বড় লেখা বসানো আটকানো =====
+  // স্বাভাবিক টাইপিং ও শব্দ-পরামর্শ চলবে; পুরো বাক্য পেস্ট/ভয়েসে
+  // একবারে বসালে প্রত্যাখ্যান করা হয় (সীমা utils/taskGuard.ts-এ)।
+  const handleChangeText = useCallback(
+    (next: string) => {
+      if (isBulkInsert(inputText, next)) {
+        setPasteRejected(true);
+        return;
+      }
+      setPasteRejected(false);
+      userEditedRef.current = true;
+      setInputText(next);
+    },
+    [inputText],
+  );
 
   // ===== 4. SUBMISSION LOGIC =====
   const handleSubmission = useCallback(async () => {
+    // জমা দেওয়ার মুহূর্তেও বেলা যাচাই — বন্ধ/সম্পন্ন বেলায় জমা হবে না
+    const accessNow = getTaskAccess(slot, {
+      currentSlot: getCurrentSlot(),
+      completedToday:
+        progress.getProgressForDate?.(getTodayEffectiveDateKey())?.[timeSlot] ===
+        true,
+    });
+    if (!accessNow.allowed) {
+      setClockTick((n) => n + 1);
+      return;
+    }
     const newCount = completedCount + 1;
     isSubmitting.current = true;
+    if (newCount >= targetCount) {
+      // সেশন শেষ — খসড়া আর সংরক্ষণ হবে না, পুরনোটা মুছে যাবে
+      sessionFinishedRef.current = true;
+      clearTaskDraft();
+    }
 
     // Clear input
     setInputText("");
@@ -228,6 +407,8 @@ export default function TaskInputScreen() {
     completedCount,
     targetCount,
     timeSlot,
+    slot,
+    progress,
     completeTask,
     contentOpacity,
     successOpacity,
@@ -252,6 +433,7 @@ export default function TaskInputScreen() {
 
   // Button enabled at >= 80%, but disabled when complete match triggers auto-submit
   const isButtonEnabled =
+    access.allowed &&
     validation.isCorrectPrefix &&
     validation.progressPercent >= MIN_ACCURACY_PERCENT &&
     !isSubmitting.current &&
@@ -283,6 +465,107 @@ export default function TaskInputScreen() {
 
   // ===== ACCENT COLORS =====
   const accentColors = SLOT_ACCENT_COLORS[timeSlot];
+
+  // ===== অপেক্ষা / বন্ধ বেলার পর্দা =====
+  // তথ্য লোড হওয়ার আগে বা বেলা বন্ধ/সম্পন্ন হলে লেখার জায়গা দেখানো হয় না;
+  // সহজ ভাষায় কারণ ও ফেরার পথ দেখানো হয়।
+  if ((isProgressLoading || !access.allowed) && !showSuccess) {
+    const slotNameBn =
+      timeSlot === "morning" ? "সকাল" : timeSlot === "noon" ? "দুপুর" : "রাত";
+    const slotNameEn =
+      timeSlot === "morning" ? "Morning" : timeSlot === "noon" ? "Noon" : "Night";
+    const startTimeEn =
+      timeSlot === "morning"
+        ? "8:00 AM"
+        : timeSlot === "noon"
+          ? "1:00 PM"
+          : "6:00 PM";
+
+    let title: string;
+    let body: string;
+    if (isProgressLoading) {
+      title = isBn ? "অপেক্ষা করুন" : "Please wait";
+      body = isBn ? "তথ্য লোড হচ্ছে..." : "Loading your progress...";
+    } else if (!access.allowed && access.reason === "invalid-slot") {
+      title = isBn ? "এই পর্দা খোলা যাচ্ছে না" : "This screen cannot be opened";
+      body = isBn
+        ? "লেখার বেলা ঠিকমতো বোঝা যাচ্ছে না। হোম থেকে চলতি বেলার কার্ডে চাপ দিয়ে আবার আসুন।"
+        : "The writing time could not be identified. Please go back home and tap the current time card.";
+    } else if (!access.allowed && access.reason === "completed") {
+      title = isBn
+        ? `আজকের ${slotNameBn}ের লেখা সম্পন্ন`
+        : `${slotNameEn} writing is complete for today`;
+      body = isBn
+        ? "আলহামদুলিল্লাহ, এই বেলার লেখা আজ ইতিমধ্যে শেষ হয়েছে। পরের বেলায় আবার আসুন।"
+        : "Alhamdulillah, this session is already done today. Please come back at the next time.";
+    } else {
+      title = isBn
+        ? `এখন ${slotNameBn}ের লেখার সময় নয়`
+        : `It is not time for the ${slotNameEn.toLowerCase()} writing`;
+      body = isBn
+        ? `${slotNameBn}ের লেখা ${getSlotStartTimeColloquial(timeSlot)}য় খুলবে। তখন এসে লিখুন, ইনশাআল্লাহ।`
+        : `The ${slotNameEn.toLowerCase()} writing opens at ${startTimeEn}. Please come back then, in shaa Allah.`;
+    }
+
+    return (
+      <LinearGradient colors={GRADIENTS.taskScreenBg} style={{ flex: 1 }}>
+        <SafeAreaView style={{ flex: 1 }}>
+          <View style={styles.header}>
+            <TouchableOpacity
+              onPress={navigateBack}
+              style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.back")}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <ArrowLeft size={24} color={COLORS.goldLight} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.blockedContainer}>
+            <View style={styles.blockedCard}>
+              <Text
+                style={[
+                  styles.blockedTitle,
+                  { fontFamily: getFontFamily("bold", language) },
+                ]}
+              >
+                {title}
+              </Text>
+              <Text
+                style={[
+                  styles.blockedBody,
+                  { fontFamily: getFontFamily("regular", language) },
+                ]}
+              >
+                {body}
+              </Text>
+              <TouchableOpacity
+                onPress={navigateBack}
+                style={styles.blockedButton}
+                accessibilityRole="button"
+                accessibilityLabel={t("task.backToDashboard")}
+                activeOpacity={0.8}
+              >
+                <LinearGradient
+                  colors={GRADIENTS.emerald}
+                  style={styles.blockedButtonGradient}
+                >
+                  <Text
+                    style={[
+                      styles.blockedButtonText,
+                      { fontFamily: getFontFamily("bold", language) },
+                    ]}
+                  >
+                    {t("task.backToDashboard")}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      </LinearGradient>
+    );
+  }
 
   return (
     <>
@@ -458,9 +741,9 @@ export default function TaskInputScreen() {
                           { fontFamily: getFontFamily("medium", language) },
                         ]}
                         placeholder={t("task.placeholder")}
-                        placeholderTextColor="rgba(255,255,255,0.35)"
+                        placeholderTextColor="rgba(255,255,255,0.72)"
                         value={inputText}
-                        onChangeText={setInputText}
+                        onChangeText={handleChangeText}
                         multiline
                         textAlignVertical="top"
                         autoFocus
@@ -474,7 +757,7 @@ export default function TaskInputScreen() {
                         spellCheck={false}
                         importantForAutofill="no"
                         dataDetectorTypes="none"
-                        maxLength={1000} // Security: Prevent DoS via excessive input length
+                        maxLength={displayText.length + 40} // বাক্যের চেয়ে অনেক বেশি লেখা জমতে দেওয়া হয় না
                         keyboardAppearance="dark"
                         accessibilityLabel={t("task.placeholder")}
                         accessibilityHint={
@@ -484,6 +767,46 @@ export default function TaskInputScreen() {
                       />
                     </Animated.View>
                   </View>
+
+                  {/* খসড়া / পেস্টের বার্তা */}
+                  {(draftRestored || pasteRejected || completedCount > 0) && (
+                    <View style={styles.noticeContainer}>
+                      {pasteRejected ? (
+                        <Text
+                          style={[
+                            styles.noticeTextWarning,
+                            { fontFamily: getFontFamily("medium", language) },
+                          ]}
+                        >
+                          {isBn
+                            ? "একবারে অনেকটা লেখা বসানো যাবে না। অনুগ্রহ করে নিজে টাইপ করুন।"
+                            : "A large amount of text cannot be pasted at once. Please type it yourself."}
+                        </Text>
+                      ) : draftRestored ? (
+                        <Text
+                          style={[
+                            styles.noticeText,
+                            { fontFamily: getFontFamily("medium", language) },
+                          ]}
+                        >
+                          {isBn
+                            ? "আগের অর্ধেক লেখা ফিরিয়ে আনা হয়েছে — এখান থেকে চালিয়ে যান।"
+                            : "Your unfinished writing was restored — continue from here."}
+                        </Text>
+                      ) : (
+                        <Text
+                          style={[
+                            styles.noticeText,
+                            { fontFamily: getFontFamily("regular", language) },
+                          ]}
+                        >
+                          {isBn
+                            ? "লেখা নিজে থেকে সংরক্ষিত হচ্ছে; মাঝপথে বের হলেও আবার এখান থেকে শুরু হবে।"
+                            : "Your writing is saved automatically; you can leave and continue from here."}
+                        </Text>
+                      )}
+                    </View>
+                  )}
 
                   {/* Accuracy & Submit */}
                   <View style={styles.submitArea}>
@@ -738,7 +1061,8 @@ const styles = StyleSheet.create({
   },
   cardLabel: {
     fontSize: 12,
-    color: "rgba(255,255,255,0.4)",
+    // গাঢ় কার্ডের ওপর contrast প্রায় ৯.৬:১ (আগে ০.৪-এ ছিল ৩.৮:১)
+    color: "rgba(255,255,255,0.72)",
     marginBottom: 12,
   },
   affirmationText: {
@@ -754,7 +1078,9 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   remainingText: {
-    color: COLORS.textFadedWhite,
+    // পড়ে লিখতে হয় বলে বাকি অংশ স্পষ্ট: গাঢ় কার্ড (#0F172A)-এর ওপর
+    // সাদা ০.৭৫-এর contrast প্রায় ১০.৩:১ (আগে ০.৩৫-এ ছিল মাত্র ৩.২:১)
+    color: "rgba(255,255,255,0.75)",
   },
 
   // ===== PROGRESS FEEDBACK =====
@@ -804,7 +1130,7 @@ const styles = StyleSheet.create({
   },
   hintText: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.4)",
+    color: "rgba(255,255,255,0.72)",
     textAlign: "center",
   },
   submitButton: {
@@ -838,7 +1164,72 @@ const styles = StyleSheet.create({
   },
   submitTextDisabled: {
     fontSize: 18,
-    color: "rgba(255,255,255,0.3)",
+    color: "rgba(255,255,255,0.65)",
+  },
+
+  // ===== NOTICES (খসড়া / পেস্ট) =====
+  noticeContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  noticeText: {
+    fontSize: 13,
+    color: "rgba(255,255,255,0.75)",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  noticeTextWarning: {
+    fontSize: 13,
+    // গাঢ় পটভূমিতে contrast ৪.৫:১-এর বেশি
+    color: "#FCD34D",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+
+  // ===== BLOCKED / LOADING =====
+  blockedContainer: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    paddingBottom: 48,
+  },
+  blockedCard: {
+    backgroundColor: COLORS.darkCard,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+    padding: 24,
+    ...SHADOWS.md,
+  },
+  blockedTitle: {
+    fontSize: 20,
+    color: COLORS.textWhite,
+    textAlign: "center",
+    lineHeight: 30,
+  },
+  blockedBody: {
+    fontSize: 15,
+    color: "rgba(255,255,255,0.8)",
+    textAlign: "center",
+    lineHeight: 24,
+    marginTop: 12,
+  },
+  blockedButton: {
+    marginTop: 24,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  blockedButtonGradient: {
+    paddingVertical: SPACING.md,
+    alignItems: "center",
+    borderRadius: 16,
+    minHeight: 52,
+    justifyContent: "center",
+  },
+  blockedButtonText: {
+    fontSize: 17,
+    color: COLORS.textWhite,
   },
 
   // ===== FINAL SUCCESS =====

@@ -23,6 +23,7 @@ jest.mock('expo-constants', () => ({
 
 jest.mock('react-native', () => ({
   Platform: { OS: 'android' },
+  Linking: { openSettings: jest.fn().mockResolvedValue(undefined) },
 }));
 
 // ---------------------------------------------------------------------------
@@ -36,6 +37,8 @@ import {
   getStoredPermissionStatus,
   savePermissionStatus,
   checkAndRequestPermission,
+  checkPermissionSilently,
+  hasRequestedPermission,
   PermissionStatus,
   PermissionState,
 } from '../utils/permissionManager';
@@ -171,7 +174,7 @@ describe('checkAndRequestPermission', () => {
 
   it('updates stored status when OS has revoked permission', async () => {
     mockAsyncGet.mockResolvedValue(makeStoredState('granted'));
-    mockGet.mockResolvedValue({ status: 'denied' });
+    mockGet.mockResolvedValue({ status: 'denied', canAskAgain: false });
     const result = await checkAndRequestPermission();
     expect(result).toBe('denied');
     expect(mockAsyncSet).toHaveBeenCalledWith(
@@ -180,9 +183,10 @@ describe('checkAndRequestPermission', () => {
     );
   });
 
-  it('requests permission when stored status is "denied"', async () => {
+  it('requests permission when denied but OS allows asking again', async () => {
     mockAsyncGet.mockResolvedValue(makeStoredState('denied'));
-    mockRequest.mockResolvedValue({ status: 'granted' });
+    mockGet.mockResolvedValue({ status: 'denied', canAskAgain: true });
+    mockRequest.mockResolvedValue({ status: 'granted', canAskAgain: true });
     const result = await checkAndRequestPermission();
     expect(result).toBe('granted');
     expect(mockRequest).toHaveBeenCalled();
@@ -190,7 +194,8 @@ describe('checkAndRequestPermission', () => {
 
   it('requests permission when stored status is "undetermined"', async () => {
     mockAsyncGet.mockResolvedValue(null);
-    mockRequest.mockResolvedValue({ status: 'denied' });
+    mockGet.mockResolvedValue({ status: 'undetermined', canAskAgain: true });
+    mockRequest.mockResolvedValue({ status: 'denied', canAskAgain: true });
     const result = await checkAndRequestPermission();
     expect(result).toBe('denied');
     expect(mockRequest).toHaveBeenCalled();
@@ -204,5 +209,32 @@ describe('checkAndRequestPermission', () => {
     const result = await checkAndRequestPermission();
     // Should not throw; result comes from requestPermissionsAsync
     expect(['granted', 'denied', 'undetermined']).toContain(result);
+  });
+});
+
+describe('checkPermissionSilently (no prompt, true OS state)', () => {
+  it('reports denied without ever requesting', async () => {
+    mockGet.mockResolvedValue({ status: 'denied', canAskAgain: false });
+    const result = await checkPermissionSilently();
+    expect(result).toEqual({ status: 'denied', canAskAgain: false });
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not prompt again when OS says canAskAgain=false', async () => {
+    mockGet.mockResolvedValue({ status: 'denied', canAskAgain: false });
+    const result = await checkAndRequestPermission();
+    expect(result).toBe('denied');
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('records that permission was requested, for once-only app-start prompting', async () => {
+    mockRequest.mockResolvedValue({ status: 'denied', canAskAgain: true });
+    await requestNotificationPermission();
+    expect(mockAsyncSet).toHaveBeenCalledWith(
+      '@notification_permission_requested',
+      'true',
+    );
+    mockAsyncGet.mockResolvedValue('true');
+    await expect(hasRequestedPermission()).resolves.toBe(true);
   });
 });

@@ -5,7 +5,7 @@
  * Uses StyleSheet for dark theme consistency.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import {
   StyleSheet,
   Switch,
   TouchableOpacity,
+  AppState,
+  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -28,33 +30,70 @@ import {
 import {
   scheduleDailyReminders,
   cancelAllNotifications,
+  setupNotificationChannel,
+  getReminderChannelBlocked,
 } from "../utils/scheduler";
-import { checkAndRequestPermission } from "../utils/permissionManager";
+import {
+  checkAndRequestPermission,
+  checkPermissionSilently,
+  PermissionStatus,
+} from "../utils/permissionManager";
+import { BackupSection } from "../components/BackupSection";
 
 export default function Guide() {
   const { t, language } = useLanguage();
   const router = useRouter();
   const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
+  // True OS state, so the switch never claims reminders will arrive while
+  // permission is off or the notification channel is blocked in Settings.
+  const [permissionStatus, setPermissionStatus] =
+    useState<PermissionStatus | null>(null);
+  const [channelBlocked, setChannelBlocked] = useState<boolean | null>(null);
+
+  const refreshReminderState = useCallback(async () => {
+    try {
+      const [enabled, permission] = await Promise.all([
+        getRemindersEnabled(),
+        checkPermissionSilently(),
+      ]);
+      setRemindersOn(enabled);
+      setPermissionStatus(permission.status);
+      // Ensure the channel exists before asking whether it is blocked.
+      // Re-creating it never undoes a block the user set in Settings.
+      await setupNotificationChannel().catch(() => {});
+      const blocked = await getReminderChannelBlocked();
+      setChannelBlocked(blocked);
+      // Granted in Settings while we were away: make reminders real now.
+      if (enabled && permission.status === "granted" && blocked !== true) {
+        await scheduleDailyReminders(language);
+      }
+    } catch {
+      // Keep last known state; next focus/app start retries.
+    }
+  }, [language]);
 
   useEffect(() => {
-    let alive = true;
-    getRemindersEnabled().then((v) => {
-      if (alive) setRemindersOn(v);
+    refreshReminderState();
+    // Returning from system Settings must refresh the truth on screen.
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshReminderState();
     });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    return () => sub.remove();
+  }, [refreshReminderState]);
 
   const onToggleReminders = async (value: boolean) => {
     setRemindersOn(value);
     try {
       await setRemindersEnabled(value);
       if (value) {
+        // The one place (besides first run) that may show the OS dialog.
         const permission = await checkAndRequestPermission();
+        setPermissionStatus(permission);
         if (permission === "granted") {
           await scheduleDailyReminders(language);
         }
+        await setupNotificationChannel().catch(() => {});
+        setChannelBlocked(await getReminderChannelBlocked());
       } else {
         await cancelAllNotifications();
       }
@@ -62,6 +101,13 @@ export default function Guide() {
       // Preference is saved; scheduling retries on next app start.
     }
   };
+
+  const permissionOff =
+    remindersOn === true &&
+    permissionStatus !== null &&
+    permissionStatus !== "granted";
+  const showChannelBlocked =
+    remindersOn === true && !permissionOff && channelBlocked === true;
 
   return (
     <SafeAreaView style={s.container}>
@@ -451,7 +497,9 @@ export default function Guide() {
                 ]}
               >
                 {remindersOn
-                  ? t("guide.reminders.on")
+                  ? permissionOff || showChannelBlocked
+                    ? t("guide.reminders.onButNoPermission")
+                    : t("guide.reminders.on")
                   : t("guide.reminders.off")}
               </Text>
               <Switch
@@ -462,8 +510,49 @@ export default function Guide() {
                 trackColor={{ false: "rgba(255,255,255,0.2)", true: COLORS.success }}
               />
             </View>
+            {(permissionOff || showChannelBlocked) && (
+              <View style={s.reminderWarning}>
+                <Text
+                  style={[
+                    s.reminderWarningText,
+                    { fontFamily: getFontFamily("regular", language) },
+                  ]}
+                >
+                  {permissionOff
+                    ? t("guide.reminders.permissionDenied")
+                    : t("guide.reminders.channelBlocked")}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => Linking.openSettings().catch(() => {})}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("guide.reminders.openSettings")}
+                  style={s.openSettingsBtn}
+                >
+                  <Text
+                    style={[
+                      s.openSettingsBtnText,
+                      { fontFamily: getFontFamily("semibold", language) },
+                    ]}
+                  >
+                    {t("guide.reminders.openSettings")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            <Text
+              style={[
+                s.mutedText,
+                { marginTop: 12, fontFamily: getFontFamily("regular", language) },
+              ]}
+            >
+              {t("guide.reminders.timingNote")}
+            </Text>
           </View>
         </View>
+
+        {/* Backup / restore progress */}
+        <BackupSection />
 
         {/* Section 6: About / author */}
         <View style={s.section}>
@@ -554,17 +643,17 @@ const s = StyleSheet.create({
   },
   methodDesc: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,255,255,0.7)",
   },
   italicText: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.4)",
+    color: "rgba(255,255,255,0.65)",
     marginTop: 16,
     fontStyle: "italic",
   },
   mutedText: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,255,255,0.7)",
   },
   slotRow: {
     flexDirection: "row",
@@ -595,7 +684,7 @@ const s = StyleSheet.create({
   },
   colorDesc: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,255,255,0.7)",
   },
   bulletRow: {
     flexDirection: "row",
@@ -617,6 +706,33 @@ const s = StyleSheet.create({
     alignItems: "center",
     marginTop: 16,
     gap: 12,
+  },
+  reminderWarning: {
+    marginTop: 16,
+    backgroundColor: "rgba(251, 191, 36, 0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(251, 191, 36, 0.3)",
+    borderRadius: 12,
+    padding: 14,
+    gap: 12,
+  },
+  reminderWarningText: {
+    fontSize: 15,
+    lineHeight: 23,
+    color: "#FDE68A",
+  },
+  openSettingsBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(251, 191, 36, 0.15)",
+    borderWidth: 1,
+    borderColor: "rgba(251, 191, 36, 0.4)",
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  openSettingsBtnText: {
+    fontSize: 15,
+    color: "#FDE68A",
   },
   encouragementCard: {
     backgroundColor: "rgba(16, 185, 129, 0.08)",

@@ -9,6 +9,7 @@ import { getFontFamily } from '../utils/fonts';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { ConfettiBurst } from './ConfettiBurst';
+import { formatNumberByLanguage } from '../utils/bengaliNumber';
 
 export function Achievements() {
     const { dailyProgress, trueStreak, totalElapsedDays } = useProgress();
@@ -107,7 +108,7 @@ export function Achievements() {
                                     {t(badge.descriptionKey)}
                                 </Text>
                                 <Text style={[styles.badgeProgress, { fontFamily: f('regular') }]}>
-                                    {badge.progress}/{badge.target}
+                                    {formatNumberByLanguage(badge.progress, language)}/{formatNumberByLanguage(badge.target, language)}
                                 </Text>
                             </View>
                         )}
@@ -193,7 +194,7 @@ const styles = StyleSheet.create({
         lineHeight: 14,
     },
     unlockedDesc: {
-        color: 'rgba(59, 31, 0, 0.7)',
+        color: 'rgba(59, 31, 0, 0.85)',
     },
 
     // ─── Locked Card ───
@@ -221,14 +222,14 @@ const styles = StyleSheet.create({
         opacity: 0.6,
     },
     lockedTitle: {
-        color: 'rgba(148, 163, 184, 0.8)',
+        color: '#CBD5E1',
     },
     lockedDesc: {
-        color: 'rgba(100, 116, 139, 0.7)',
+        color: 'rgba(203, 213, 225, 0.85)',
     },
     badgeProgress: {
         fontSize: 11,
-        color: 'rgba(255,255,255,0.4)',
+        color: 'rgba(255,255,255,0.7)',
         marginTop: 4,
         textAlign: 'center',
     },

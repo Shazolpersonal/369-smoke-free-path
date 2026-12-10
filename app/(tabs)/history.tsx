@@ -53,9 +53,9 @@ import {
 import { getDayStatus } from "../../utils/dayStatus";
 import { DayStatus, DailyProgress } from "../../types";
 import { getFontFamily } from "../../utils/fonts";
+import { formatNumberByLanguage } from "../../utils/bengaliNumber";
 import {
   COLORS,
-  GRADIENTS,
   SHADOWS,
   TYPOGRAPHY,
   SPACING,
@@ -90,6 +90,7 @@ const WEEKDAY_KEYS = [
 
 // ─── Animated Counter ───────────────────────────────────────────
 function AnimatedNumber({ value }: { value: number }) {
+  const { language } = useLanguage();
   const animatedValue = useSharedValue(value);
   const [displayValue, setDisplayValue] = useState(value);
 
@@ -105,7 +106,7 @@ function AnimatedNumber({ value }: { value: number }) {
     runOnJS(setDisplayValue)(Math.round(animatedValue.value));
   });
 
-  return <Text>{displayValue}</Text>;
+  return <Text>{formatNumberByLanguage(displayValue, language)}</Text>;
 }
 
 // ─── Mini Progress Ring ─────────────────────────────────────────
@@ -246,7 +247,7 @@ function StatCard({
 export default function HistoryScreen() {
   const { width: SCREEN_WIDTH } = useWindowDimensions();
   const router = useRouter();
-  const { dailyProgress, startDate, trueStreak } = useProgress();
+  const { dailyProgress, startDate, trueStreak, firstDayRequiredMask } = useProgress();
   const { t, language } = useLanguage();
   const f = (weight: "regular" | "medium" | "semibold" | "bold") =>
     getFontFamily(weight, language);
@@ -417,7 +418,7 @@ export default function HistoryScreen() {
               <View style={styles.streakBadge}>
                 <Flame size={14} color="#F59E0B" />
                 <Text style={[styles.streakText, { fontFamily: f("bold") }]}>
-                  {trueStreak}
+                  {formatNumberByLanguage(trueStreak, language)}
                 </Text>
               </View>
             )}
@@ -503,7 +504,7 @@ export default function HistoryScreen() {
               </TouchableOpacity>
               <View style={styles.monthTitleContainer}>
                 <Text style={[styles.monthTitle, { fontFamily: f("bold") }]}>
-                  {t(MONTH_KEYS[viewMonth])} {viewYear}
+                  {t(MONTH_KEYS[viewMonth])} {formatNumberByLanguage(viewYear, language)}
                 </Text>
               </View>
               <TouchableOpacity
@@ -559,6 +560,7 @@ export default function HistoryScreen() {
                         cell.dateKey > todayKey,
                         cell.dateKey,
                         startDate,
+                        cell.dateKey === startDate ? firstDayRequiredMask : 7,
                       )}
                       isToday={cell.dateKey === todayKey}
                       onPress={() => handleDayPress(cell.dateKey)}
@@ -658,7 +660,7 @@ export default function HistoryScreen() {
                   <View
                     style={[
                       styles.modalSlotBadge,
-                      { backgroundColor: slot.done ? "#10B981" : "#334155" },
+                      { backgroundColor: slot.done ? "#047857" : "#334155" },
                     ]}
                   >
                     <Text
@@ -692,7 +694,7 @@ export default function HistoryScreen() {
             accessibilityLabel={t("history.close")}
           >
             <LinearGradient
-              colors={GRADIENTS.emerald as any}
+              colors={["#0B3D2E", "#064E3B"] as any} /* brand green: white text passes 4.5:1 */
               style={[StyleSheet.absoluteFill, { borderRadius: 14 }]}
             />
             <Text style={[styles.modalCloseBtnText, { fontFamily: f("bold") }]}>
@@ -803,7 +805,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 11,
-    color: "rgba(255, 255, 255, 0.7)",
+    color: "rgba(255, 255, 255, 0.85)",
     marginTop: 2,
     textAlign: "center",
   },
@@ -901,7 +903,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 12,
-    color: "rgba(255, 255, 255, 0.5)",
+    color: "rgba(255, 255, 255, 0.7)",
   },
 
   // ─── Empty State ───
@@ -915,7 +917,7 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     fontSize: 15,
-    color: "rgba(255,255,255,0.5)",
+    color: "rgba(255,255,255,0.7)",
     textAlign: "center",
   },
 
@@ -979,7 +981,7 @@ const styles = StyleSheet.create({
   },
   modalEmptyText: {
     fontSize: 16,
-    color: "rgba(255, 255, 255, 0.6)",
+    color: "rgba(255, 255, 255, 0.75)",
     textAlign: "center",
   },
   modalCloseBtn: {

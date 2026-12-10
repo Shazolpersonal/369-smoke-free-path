@@ -39,20 +39,19 @@ import {
   isSlotActive,
   getTodayEffectiveDateKey,
   getDisplayDay,
-  isJourneyComplete,
 } from "../../utils/timeSlotManager";
 import { getAffirmationByLanguage } from "../../utils/contentCycler";
 import { TimeSlot } from "../../types";
 import { getFontFamily } from "../../utils/fonts";
 import {
   COLORS,
-  GRADIENTS,
   SHADOWS,
   TYPOGRAPHY,
   SPACING,
 } from "../../utils/theme";
 import { useStaggeredEntry } from "../../utils/useStaggeredEntry";
 import { useReducedMotion } from "../../utils/animations";
+import { formatNumberByLanguage } from "../../utils/bengaliNumber";
 
 function StaggeredView({
   children,
@@ -79,6 +78,8 @@ export default function Dashboard() {
     isTodayComplete,
     isLoading,
     isFirstLaunch,
+    journeyComplete,
+    storageWarning,
   } = useProgress();
   const { t, language, setLanguage } = useLanguage();
   const reducedMotion = useReducedMotion();
@@ -288,10 +289,18 @@ export default function Dashboard() {
           </View>
         </Animated.View>
 
+        {storageWarning ? (
+          <View style={styles.storageWarning}>
+            <Text style={[styles.storageWarningText, { fontFamily: f("semibold") }]}>
+              {storageWarning}
+            </Text>
+          </View>
+        ) : null}
+
         {/* ─── Streak / Progress Section ─── */}
         <StaggeredView index={0}>
           <View style={styles.progressSection}>
-            {isJourneyComplete(totalElapsedDays) ? (
+            {journeyComplete ? (
               <>
                 <Text style={[styles.mashaAllah, { fontFamily: f("bold") }]}>
                   {t("dashboard.mashaAllah")}
@@ -321,7 +330,7 @@ export default function Dashboard() {
                       <Text
                         style={[styles.streakText, { fontFamily: f("bold") }]}
                       >
-                        {t("dashboard.streak")} {trueStreak}
+                        {t("dashboard.streak")} {formatNumberByLanguage(trueStreak, language)}
                       </Text>
                     </Animated.View>
                     <Animated.View style={rFireStyle}>
@@ -355,7 +364,7 @@ export default function Dashboard() {
                         { fontFamily: f("semibold") },
                       ]}
                     >
-                      {t("dashboard.cycle", { cycle: currentCycle })}
+                      {t("dashboard.cycle", { cycle: formatNumberByLanguage(currentCycle, language) })}
                     </Text>
                   )}
                 </View>
@@ -435,7 +444,7 @@ export default function Dashboard() {
             accessibilityLabel={t("dashboard.close")}
           >
             <LinearGradient
-              colors={GRADIENTS.emerald as any}
+              colors={["#0B3D2E", "#064E3B"] as any} /* brand green: white text passes 4.5:1 (old #059669 was 3.77:1) */
               style={[StyleSheet.absoluteFill, { borderRadius: 14 }]}
             />
             <Text style={[styles.modalCloseBtnText, { fontFamily: f("bold") }]}>
@@ -545,7 +554,20 @@ const styles = StyleSheet.create({
   },
   mashaAllah: {
     fontSize: 28,
-    color: "#10B981",
+    color: "#34D399",
+    textAlign: "center",
+  },
+  storageWarning: {
+    marginHorizontal: 20,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#7F1D1D",
+  },
+  storageWarningText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    lineHeight: 20,
     textAlign: "center",
   },
   journeyCompleteText: {
@@ -556,7 +578,7 @@ const styles = StyleSheet.create({
   },
   journeyCompleteMsg: {
     fontSize: 15,
-    color: "rgba(255,255,255,0.6)",
+    color: "rgba(255,255,255,0.75)",
     textAlign: "center",
     marginTop: 8,
   },
@@ -581,7 +603,7 @@ const styles = StyleSheet.create({
   },
   todayCompleteText: {
     fontSize: 18,
-    color: "#10B981",
+    color: "#34D399",
     textAlign: "center",
   },
   startFresh: {
@@ -602,7 +624,7 @@ const styles = StyleSheet.create({
   },
   restBannerText: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.55)",
+    color: "rgba(255,255,255,0.75)",
     textAlign: "center",
     lineHeight: 22,
   },

@@ -196,7 +196,8 @@ describe('Accessibility Concern: CalendarDay status — color-only indicator', (
 
     test('status is communicated via background color only (no text label per status)', () => {
         // HEATMAP_STYLES maps status to bg/text colors — no status label rendered
-        expect(source).toContain("complete: { bg: '#10B981'");
+        // Deep emerald: white day numbers pass 4.5:1 (bright #10B981 was 2.54:1)
+        expect(source).toContain("complete: { bg: '#047857'");
         expect(source).toContain("partial: { bg: '#F59E0B'");
         expect(source).toContain("missed: { bg: 'rgba(244, 63, 94");
     });

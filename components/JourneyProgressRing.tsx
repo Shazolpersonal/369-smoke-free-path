@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     },
     totalText: {
         fontSize: 15,
-        color: 'rgba(255, 255, 255, 0.4)',
+        color: 'rgba(255, 255, 255, 0.65)', // was ~3.8:1 on the ring background
     },
     glowOverlay: {
         borderRadius: 999,

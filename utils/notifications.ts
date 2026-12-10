@@ -1,35 +1,30 @@
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
 import { initNotificationSystem } from './notificationService';
+import { checkAndRequestPermission } from './permissionManager';
+import {
+  setupNotificationChannel,
+  scheduleDailyReminders as scheduleReminders,
+} from './scheduler';
+import { loadStoredLanguage } from './languagePreference';
 import { logError } from './logger';
 
 /**
- * Request notification permissions and set up Android channel
+ * Legacy entry points, kept for backward compatibility.
+ * They delegate to the single notification system (notificationService /
+ * scheduler / permissionManager) so there is exactly one channel, one
+ * permission policy, one language key and one set of reminder identifiers.
+ * The old copies here scheduled a duplicate set on a 'default' channel,
+ * hardcoded English, and used তুমি-forms in Bengali text.
+ */
+
+/**
+ * Explicitly request notification permission and set up the Android channel.
+ * Returns true only when permission is actually granted.
  */
 export async function registerForPushNotificationsAsync(): Promise<boolean> {
   try {
-  // Check existing permissions
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  let finalStatus = existingStatus;
-
-  // Request permissions if not granted
-  if (existingStatus !== 'granted') {
-    const { status } = await Notifications.requestPermissionsAsync();
-    finalStatus = status;
-  }
-
-  // Set up Android notification channel
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Daily Reminders',
-      importance: Notifications.AndroidImportance.MAX,
-      sound: 'default',
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#10B981',
-    });
-  }
-
-  return finalStatus === 'granted';
+    await setupNotificationChannel();
+    const status = await checkAndRequestPermission();
+    return status === 'granted';
   } catch (error) {
     logError('[notifications] registerForPushNotificationsAsync failed:', error);
     return false;
@@ -37,65 +32,26 @@ export async function registerForPushNotificationsAsync(): Promise<boolean> {
 }
 
 /**
- * Schedule the three daily reminder notifications
+ * Schedule the three daily reminders in the stored language
+ * (Bengali by default). No-ops inside the scheduler when reminders are
+ * turned off or permission is not granted.
  */
 export async function scheduleDailyReminders(): Promise<void> {
   try {
-  // Cancel all existing scheduled notifications to avoid duplicates
-  await Notifications.cancelAllScheduledNotificationsAsync();
-
-  // Morning notification - 08:00 AM
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'সকালের শপথ',
-      body: 'আজকের দিনের শুরুটা হোক পবিত্র। ৩ বার শপথ নেওয়ার সময় হয়েছে।',
-      data: { url: '/task/morning' },
-      sound: 'default',
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 8,
-      minute: 0,
-    },
-  });
-
-  // Noon notification - 01:00 PM (13:00)
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'দুপুরের শপথ',
-      body: 'আল্লাহ দেখছেন। দুপুরের ৬টি শপথ পূর্ণ করো।',
-      data: { url: '/task/noon' },
-      sound: 'default',
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 13,
-      minute: 0,
-    },
-  });
-
-  // Night notification - 06:00 PM (18:00)
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'রাতের শপথ',
-      body: 'সারাদিন সফল ছিলে, আলহামদুলিল্লাহ। ঘুমানোর আগে ৯ বার শুকরিয়া আদায় করো।',
-      data: { url: '/task/night' },
-      sound: 'default',
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour: 18,
-      minute: 0,
-    },
-  });
+    await scheduleReminders(await loadStoredLanguage());
   } catch (error) {
     logError('[notifications] scheduleDailyReminders failed:', error);
   }
 }
 
 /**
- * Initialize notifications - delegates to notificationService for backward compatibility.
+ * Initialize notifications in the stored language (Bengali by default —
+ * previously hardcoded to English).
  */
 export async function initNotifications(): Promise<void> {
-  await initNotificationSystem({ language: 'en' });
+  try {
+    await initNotificationSystem({ language: await loadStoredLanguage() });
+  } catch (error) {
+    logError('[notifications] initNotifications failed:', error);
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "smoke-free-path",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
@@ -28,8 +28,6 @@
     "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
     "expo-task-manager": "~14.0.9",
-    "expo-updates": "~29.0.16",
-    "fast-check": "^4.3.0",
     "grapheme-splitter": "^1.0.4",
     "lucide-react-native": "^0.555.0",
     "nativewind": "^4.2.1",
@@ -52,6 +50,7 @@
     "@types/jest": "^29.5.0",
     "@types/react": "~19.1.0",
     "babel-jest": "^29.7.0",
+    "fast-check": "^4.3.0",
     "jest": "^29.7.0",
     "jest-expo": "~54.0.0",
     "react-test-renderer": "^19.1.0",

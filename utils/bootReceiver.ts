@@ -3,14 +3,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { scheduleDailyReminders } from './scheduler';
 import { getStoredPermissionStatus } from './permissionManager';
-import { Language } from '../i18n';
+import { loadStoredLanguage } from './languagePreference';
 import { logWarn } from './logger';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const TASK_NAME = 'BOOT_NOTIFICATION_RECOVERY';
 const BOOT_RECOVERY_LOG_KEY = '@notification_boot_recovery_log';
-const APP_LANGUAGE_KEY = '@app_language';
+/** Keep only the newest entries so the log cannot grow without bound. */
+export const MAX_BOOT_LOG_ENTRIES = 50;
 
 const IS_EXPO_GO = Constants.appOwnership === 'expo';
 
@@ -35,8 +36,8 @@ TaskManager.defineTask(TASK_NAME, async () => {
       return;
     }
 
-    const rawLang = await AsyncStorage.getItem(APP_LANGUAGE_KEY);
-    const language: Language = (rawLang === 'bn' ? 'bn' : 'en') as Language;
+    // Same single language key the UI writes; default Bengali.
+    const language = await loadStoredLanguage();
 
     const result = await scheduleDailyReminders(language);
 
@@ -83,9 +84,13 @@ export async function getBootRecoveryLog(): Promise<BootRecoveryLogEntry[]> {
 async function appendBootLog(entry: BootRecoveryLogEntry): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(BOOT_RECOVERY_LOG_KEY);
-    const log: BootRecoveryLogEntry[] = raw ? JSON.parse(raw) : [];
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const log: BootRecoveryLogEntry[] = Array.isArray(parsed) ? parsed : [];
     log.push(entry);
-    await AsyncStorage.setItem(BOOT_RECOVERY_LOG_KEY, JSON.stringify(log));
+    await AsyncStorage.setItem(
+      BOOT_RECOVERY_LOG_KEY,
+      JSON.stringify(log.slice(-MAX_BOOT_LOG_ENTRIES))
+    );
   } catch {
     // Silently ignore log errors
   }

@@ -15,6 +15,7 @@ import { COLORS } from '../utils/theme';
 import { SPRING_CONFIG } from '../utils/animations';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getFontFamily } from '../utils/fonts';
+import { formatNumberByLanguage } from '../utils/bengaliNumber';
 
 interface CalendarDayProps {
     day: number;
@@ -25,12 +26,14 @@ interface CalendarDayProps {
 }
 
 // Vibrant heatmap colors optimized for dark calendar background
+// Text/background pairs all pass 4.5:1 (white on the old bright
+// emerald/amber was 2.54:1 / ~2.2:1).
 const HEATMAP_STYLES: Record<DayStatus, { bg: string; text: string }> = {
-    complete: { bg: '#10B981', text: '#FFFFFF' },         // bright emerald
-    partial: { bg: '#F59E0B', text: '#FFFFFF' },         // warm amber
-    missed: { bg: 'rgba(244, 63, 94, 0.7)', text: '#FFF1F2' }, // rose
-    future: { bg: 'rgba(30, 41, 59, 0.5)', text: '#475569' },  // dark slate
-    pending: { bg: 'rgba(51, 65, 85, 0.6)', text: '#94A3B8' },  // mid slate
+    complete: { bg: '#047857', text: '#FFFFFF' },         // deep emerald, 5.48:1
+    partial: { bg: '#F59E0B', text: '#451A03' },          // warm amber, dark text 6.97:1
+    missed: { bg: 'rgba(244, 63, 94, 0.7)', text: '#FFFFFF' }, // rose
+    future: { bg: 'rgba(30, 41, 59, 0.5)', text: '#94A3B8' },  // dark slate
+    pending: { bg: 'rgba(51, 65, 85, 0.6)', text: '#CBD5E1' }, // mid slate
 };
 
 function CalendarDayComponent({ day, status, isToday, onPress, index = 0 }: CalendarDayProps) {
@@ -107,7 +110,7 @@ function CalendarDayComponent({ day, status, isToday, onPress, index = 0 }: Cale
                         fontFamily: getFontFamily(language, isToday ? 'bold' : 'semibold'),
                     }
                 ]}>
-                    {day}
+                    {formatNumberByLanguage(day, language)}
                 </Text>
             </View>
         </Animated.View>

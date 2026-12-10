@@ -2,6 +2,7 @@ import { AppState, AppStateStatus } from 'react-native';
 import { scheduleDailyReminders, getScheduledNotificationCount, getLastScheduledTimestamp } from './scheduler';
 import { getStoredPermissionStatus } from './permissionManager';
 import { Language } from '../i18n';
+import { loadStoredLanguage } from './languagePreference';
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 
@@ -11,7 +12,9 @@ const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
  *
  * Returns a cleanup function that removes the listener.
  */
-export function startAppStateChecker(language: Language): () => void {
+export function startAppStateChecker(_language?: Language): () => void {
+  // _language kept for call-site compatibility; the stored language is
+  // re-read at reschedule time so a later language change is honoured.
   const handler = async (nextState: AppStateStatus) => {
     if (nextState !== 'active') return;
 
@@ -29,7 +32,8 @@ export function startAppStateChecker(language: Language): () => void {
       if (count < 3) {
         const permissionStatus = await getStoredPermissionStatus();
         if (permissionStatus === 'granted') {
-          await scheduleDailyReminders(language);
+          // Current stored language (default Bengali), not a stale capture.
+          await scheduleDailyReminders(await loadStoredLanguage());
         }
       }
     } catch {

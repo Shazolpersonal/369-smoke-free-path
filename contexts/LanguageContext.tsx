@@ -7,11 +7,13 @@ import React, {
     useMemo,
     ReactNode,
 } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { logError } from '../utils/logger';
 import { translate, Language } from '../i18n';
-
-const LANGUAGE_STORAGE_KEY = '@smoke_free_369_language';
+import {
+    DEFAULT_LANGUAGE,
+    LANGUAGE_STORAGE_KEY,
+    loadStoredLanguage,
+    saveStoredLanguage,
+} from '../utils/languagePreference';
 
 interface LanguageContextType {
     language: Language;
@@ -26,19 +28,16 @@ interface LanguageProviderProps {
 }
 
 export function LanguageProvider({ children }: LanguageProviderProps) {
-    const [language, setLanguageState] = useState<Language>('en');
+    // First launch (no stored choice) defaults to Bengali, not English.
+    const [language, setLanguageState] = useState<Language>(DEFAULT_LANGUAGE);
     const [isLoaded, setIsLoaded] = useState(false);
 
     // Load saved language on mount
     useEffect(() => {
         const loadLanguage = async () => {
             try {
-                const saved = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
-                if (saved === 'bn' || saved === 'en') {
-                    setLanguageState(saved);
-                }
-            } catch (error) {
-                logError('Failed to load language preference:', error);
+                // Stored choice wins; legacy key is migrated; otherwise 'bn'.
+                setLanguageState(await loadStoredLanguage());
             } finally {
                 setIsLoaded(true);
             }
@@ -48,11 +47,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
 
     const setLanguage = useCallback(async (lang: Language) => {
         setLanguageState(lang);
-        try {
-            await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
-        } catch (error) {
-            logError('Failed to save language preference:', error);
-        }
+        await saveStoredLanguage(lang);
     }, []);
 
     const t = useCallback(

@@ -5,12 +5,13 @@
   "build": {
     "preview": {
       "android": {
-        "gradleCommand": ":app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease"
+        "gradleCommand": ":app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a"
       }
     },
     "production": {
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a"
       }
     }
   }

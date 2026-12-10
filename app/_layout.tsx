@@ -22,6 +22,7 @@ import {
 import { ProgressProvider, useProgress } from "../contexts/ProgressContext";
 import { LanguageProvider, useLanguage } from "../contexts/LanguageContext";
 import { ToastProvider, showToast } from '../components/Toast';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { initNotificationSystem, teardownNotificationSystem } from '../utils/notificationService';
 import { logWarn } from '../utils/logger';
 
@@ -121,13 +122,16 @@ export default function RootLayout() {
 
     if (!fontsLoaded && !fontError) {
         return (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0F172A' }}>
-                <ActivityIndicator size="large" color="#10B981" />
-            </View>
+            <ErrorBoundary>
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0F172A' }}>
+                    <ActivityIndicator size="large" color="#10B981" />
+                </View>
+            </ErrorBoundary>
         );
     }
 
     return (
+        <ErrorBoundary>
         <ProgressProvider>
             <LanguageProvider>
                 <View style={{ flex: 1, backgroundColor: '#0F172A' }} onLayout={onLayoutRootView}>
@@ -150,6 +154,7 @@ export default function RootLayout() {
                 </View>
             </LanguageProvider>
         </ProgressProvider>
+        </ErrorBoundary>
     );
 }
 

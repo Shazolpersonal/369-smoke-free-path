@@ -8,6 +8,8 @@ import {
   StyleSheet,
   TouchableOpacity,
   Platform,
+  TextInput,
+  ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -42,6 +44,7 @@ interface Slide {
   description: string;
   showSchedule?: boolean;
   showBatteryGuide?: boolean;
+  showKeyboardGuide?: boolean;
 }
 
 export default function OnboardingScreen() {
@@ -49,6 +52,7 @@ export default function OnboardingScreen() {
   const { completeOnboarding } = useProgress();
   const { t, language, setLanguage } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [practiceText, setPracticeText] = useState("");
   const flatListRef = useRef<FlatList>(null);
 
   // Button press scale
@@ -88,6 +92,13 @@ export default function OnboardingScreen() {
         t("onboarding.slide4.description") ||
         "Three sessions unlock at set times each day.",
       showSchedule: true,
+    },
+    {
+      id: "keyboard",
+      emoji: "⌨️",
+      title: t("onboarding.keyboard.title"),
+      description: t("onboarding.keyboard.description"),
+      showKeyboardGuide: true,
     },
     {
       id: "5",
@@ -158,6 +169,60 @@ export default function OnboardingScreen() {
   const renderSlide = ({ item, index }: { item: Slide; index: number }) => {
     // First slide uses FadeIn + SlideInUp (600ms); subsequent slides use FadeIn with delay
     const isFirstSlide = index === 0;
+
+    // Bengali keyboard guide + one short practice line. Scrollable so the
+    // practice box stays reachable on small screens with the keyboard open.
+    if (item.showKeyboardGuide) {
+      const target = t("onboarding.keyboard.practiceTarget");
+      const practiceDone =
+        practiceText.trim().length > 0 && practiceText.trim() === target.trim();
+      return (
+        <View style={[styles.slide, { width, paddingHorizontal: 24 }]}>
+          <ScrollView
+            style={{ width: "100%" }}
+            contentContainerStyle={styles.keyboardContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={[styles.emoji, { fontSize: 56, marginBottom: 16 }]}>
+              {item.emoji}
+            </Text>
+            <Text style={[styles.title, { marginTop: 0, fontFamily: getFontFamily("bold", language) }]}>
+              {item.title}
+            </Text>
+            <Text style={[styles.description, { fontFamily: getFontFamily("regular", language) }]}>
+              {item.description}
+            </Text>
+            <View style={styles.keyboardSteps}>
+              {[t("onboarding.keyboard.step1"), t("onboarding.keyboard.step2"), t("onboarding.keyboard.step3")].map((step) => (
+                <Text key={step} style={[styles.keyboardStep, { fontFamily: getFontFamily("regular", language) }]}>
+                  {step}
+                </Text>
+              ))}
+            </View>
+            <Text style={[styles.practiceLabel, { fontFamily: getFontFamily("semibold", language) }]}>
+              {t("onboarding.keyboard.practiceLabel")}
+            </Text>
+            <Text style={[styles.practiceTarget, { fontFamily: getFontFamily("bold", language) }]}>
+              {target}
+            </Text>
+            <TextInput
+              value={practiceText}
+              onChangeText={setPracticeText}
+              placeholder={target}
+              placeholderTextColor="rgba(255,255,255,0.35)"
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel={t("onboarding.keyboard.practiceLabel")}
+              style={[styles.practiceInput, { fontFamily: getFontFamily("regular", language) }]}
+            />
+            <Text style={[practiceDone ? styles.practiceDone : styles.practiceHint, { fontFamily: getFontFamily("regular", language) }]}>
+              {practiceDone ? t("onboarding.keyboard.practiceDone") : t("onboarding.keyboard.practiceHint")}
+            </Text>
+          </ScrollView>
+        </View>
+      );
+    }
 
     // Battery guide slide fills the full slide area
     if (item.showBatteryGuide) {
@@ -386,6 +451,7 @@ export default function OnboardingScreen() {
           <FlatList
             ref={flatListRef}
             data={slides}
+            extraData={practiceText}
             renderItem={renderSlide}
             keyExtractor={(item) => item.id}
             horizontal
@@ -562,7 +628,8 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   primaryButton: {
-    backgroundColor: "#10B981",
+    // White text on #10B981 was 2.54:1; #047857 gives 5.48:1.
+    backgroundColor: "#047857",
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: "center",
@@ -578,7 +645,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   skipButtonText: {
-    color: "#64748B",
+    color: "#CBD5E1",
     textAlign: "center",
     fontSize: 15,
   },
@@ -600,4 +667,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "500",
   },
+  keyboardContent: { alignItems: "center", paddingVertical: 16, paddingBottom: 32 },
+  keyboardSteps: {
+    width: "100%", gap: 10, marginTop: 20,
+    backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)", borderRadius: 16, padding: 16,
+  },
+  keyboardStep: { color: "rgba(255,255,255,0.85)", fontSize: 15, lineHeight: 23 },
+  practiceLabel: { color: "#FFFFFF", fontSize: 16, marginTop: 24, textAlign: "center" },
+  practiceTarget: { color: "#D4A847", fontSize: 20, marginTop: 8, textAlign: "center" },
+  practiceInput: {
+    width: "100%", marginTop: 12, backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1, borderColor: "rgba(212, 168, 71, 0.35)", borderRadius: 14,
+    paddingHorizontal: 16, paddingVertical: 14, color: "#FFFFFF",
+    fontSize: 18, textAlign: "center",
+  },
+  practiceHint: { color: "#94A3B8", fontSize: 14, lineHeight: 21, marginTop: 12, textAlign: "center" },
+  practiceDone: { color: "#34D399", fontSize: 15, lineHeight: 22, marginTop: 12, textAlign: "center" },
 });

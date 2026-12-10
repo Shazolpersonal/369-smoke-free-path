@@ -329,13 +329,19 @@ export const getDisplayDay = (totalElapsedDays: number): number => {
 };
 
 /**
- * Check if the user has completed the 369-day journey.
- * 
+ * Calendar-only journey boundary: true only AFTER day 369 has passed.
+ *
+ * Day 369 itself is never "complete" on the calendar alone — that day's
+ * work must be finished first. Screens that can see the progress should
+ * prefer `journeyComplete` from ProgressContext (backed by
+ * isJourneyCompleteForProgress in utils/progressData), which also
+ * requires the day-369 work to actually be done.
+ *
  * @param totalElapsedDays The actual number of elapsed days
- * @returns true if user has reached or exceeded 369 days
+ * @returns true if day 369 is fully in the past
  */
 export const isJourneyComplete = (totalElapsedDays: number): boolean => {
-  return totalElapsedDays >= MAX_DISPLAY_DAY;
+  return totalElapsedDays > MAX_DISPLAY_DAY;
 };
 
 /**

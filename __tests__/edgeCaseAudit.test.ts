@@ -32,8 +32,8 @@ describe('Journey complete boundary (Req 8.7)', () => {
     expect(isJourneyComplete(368)).toBe(false);
   });
 
-  it('isJourneyComplete(369) → true', () => {
-    expect(isJourneyComplete(369)).toBe(true);
+  it('isJourneyComplete(369) → false (day 369 itself is not complete until its work is done)', () => {
+    expect(isJourneyComplete(369)).toBe(false);
   });
 
   it('isJourneyComplete(370) → true', () => {
@@ -180,15 +180,15 @@ describe('Property 15 — Journey Complete Boundary', () => {
   /**
    * **Validates: Requirements 8.7**
    *
-   * For any totalElapsedDays d ≥ 369:
+   * For any totalElapsedDays d > 369:
    *   - isJourneyComplete(d) returns true
    *   - getDisplayDay(d) returns 369
    *
    * Additionally, for any d ≥ 369, getContentIndex(d) returns a valid index in [0, 40].
    */
-  it('Property 15: for any d ≥ 369, isJourneyComplete returns true, getDisplayDay returns 369, getContentIndex in [0,40]', () => {
+  it('Property 15: for any d > 369, isJourneyComplete returns true, getDisplayDay returns 369, getContentIndex in [0,40]', () => {
     fc.assert(
-      fc.property(fc.integer({ min: 369, max: 100_000 }), (d) => {
+      fc.property(fc.integer({ min: 370, max: 100_000 }), (d) => {
         const journeyComplete = isJourneyComplete(d);
         const displayDay = getDisplayDay(d);
         const contentIndex = getContentIndex(d);

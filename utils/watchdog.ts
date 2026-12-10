@@ -3,16 +3,17 @@ import * as TaskManager from 'expo-task-manager';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { scheduleDailyReminders, getScheduledNotificationCount, getLastScheduledTimestamp } from './scheduler';
-import { Language } from '../i18n';
+import { loadStoredLanguage } from './languagePreference';
 import { logWarn } from './logger';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const TASK_NAME = 'NOTIFICATION_WATCHDOG';
 const WATCHDOG_LOG_KEY = '@notification_watchdog_log';
-const APP_LANGUAGE_KEY = '@app_language';
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 const MIN_INTERVAL_SECONDS = 900; // 15 minutes
+/** Keep only the newest entries so the log cannot grow without bound. */
+export const MAX_WATCHDOG_LOG_ENTRIES = 50;
 
 const IS_EXPO_GO = Constants.appOwnership === 'expo';
 
@@ -30,9 +31,9 @@ TaskManager.defineTask(TASK_NAME, async () => {
       return BackgroundFetch.BackgroundFetchResult.NoData;
     }
 
-    // Need to reschedule
-    const rawLang = await AsyncStorage.getItem(APP_LANGUAGE_KEY);
-    const language: Language = (rawLang === 'bn' ? 'bn' : 'en') as Language;
+    // Need to reschedule — same single language key the UI writes,
+    // defaulting to Bengali (never silently English in the background).
+    const language = await loadStoredLanguage();
 
     await scheduleDailyReminders(language);
     await appendWatchdogLog({ timestamp: now, action: 'rescheduled', count });
@@ -107,9 +108,13 @@ interface WatchdogLogEntry {
 async function appendWatchdogLog(entry: WatchdogLogEntry): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(WATCHDOG_LOG_KEY);
-    const log: WatchdogLogEntry[] = raw ? JSON.parse(raw) : [];
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const log: WatchdogLogEntry[] = Array.isArray(parsed) ? parsed : [];
     log.push(entry);
-    await AsyncStorage.setItem(WATCHDOG_LOG_KEY, JSON.stringify(log));
+    await AsyncStorage.setItem(
+      WATCHDOG_LOG_KEY,
+      JSON.stringify(log.slice(-MAX_WATCHDOG_LOG_ENTRIES))
+    );
   } catch {
     // Silently ignore log errors
   }

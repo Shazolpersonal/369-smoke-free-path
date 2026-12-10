@@ -293,9 +293,10 @@ describe('Positive Observations: Good Practices Confirmed', () => {
         expect(navButtonBlock).not.toBeNull();
     });
 
-    test('fast-check (property-based testing) is listed as a dependency', () => {
+    test('fast-check (property-based testing) is a devDependency, not shipped', () => {
         const pkg = JSON.parse(readSource('package.json'));
-        expect(pkg.dependencies['fast-check']).toBeDefined();
+        expect(pkg.devDependencies['fast-check']).toBeDefined();
+        expect(pkg.dependencies['fast-check']).toBeUndefined();
     });
 
     test('TextInput placeholder uses i18n translation key in task screen', () => {

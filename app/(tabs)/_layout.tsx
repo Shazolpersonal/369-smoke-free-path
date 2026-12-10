@@ -31,7 +31,7 @@ export default function TabLayout() {
             screenOptions={{
                 headerShown: false,
                 tabBarActiveTintColor: COLORS.success,
-                tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.4)',
+                tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.65)', // 0.4 was ~3.8:1 on the tab bar
                 tabBarStyle: styles.tabBar,
                 tabBarLabelStyle: {
                     fontFamily: f('semibold'),

@@ -18,9 +18,20 @@ import { Platform } from 'react-native';
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ slot: 'morning' }),
-  useRouter: () => ({ back: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), canGoBack: () => true, replace: jest.fn() }),
   Stack: { Screen: () => null },
 }));
+
+// বেলার যাচাই: টেস্টে সকালের বেলা খোলা ধরা হয়, যাতে আসল ঘড়ির ওপর নির্ভর না করে
+jest.mock('../utils/timeSlotManager', () => ({
+  getCurrentSlot: () => 'morning',
+  getTodayEffectiveDateKey: () => '2026-12-11',
+  getSlotStartTimeColloquial: () => 'সকাল ৮টা',
+}));
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 jest.mock('expo-haptics', () => ({
   notificationAsync: jest.fn(),
@@ -67,6 +78,8 @@ jest.mock('../contexts/ProgressContext', () => ({
   useProgress: () => ({
     totalElapsedDays: 1,
     completeTask: jest.fn(),
+    isLoading: false,
+    getProgressForDate: () => null,
   }),
 }));
 

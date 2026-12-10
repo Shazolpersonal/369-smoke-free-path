@@ -13,11 +13,12 @@ import Animated, {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Check, Lock, ArrowRight } from 'lucide-react-native';
 import { getFontFamily } from '../utils/fonts';
-import {   COLORS, GRADIENTS , TYPOGRAPHY , SPACING } from "../utils/theme";
+import { COLORS, SPACING } from "../utils/theme";
 import { TimeSlot } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
 import { showToast } from '../components/Toast';
 import { useReducedMotion } from '../utils/animations';
+import { formatNumberByLanguage } from '../utils/bengaliNumber';
 
 export interface TaskCardProps {
     slot: TimeSlot;
@@ -114,12 +115,14 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
     };
 
     // Card Colors Based on State
-    const getCardGradients = () => {
+    const getCardGradients = (): readonly [string, string, ...string[]] => {
         if (isCompleted) {
             return ['rgba(16, 185, 129, 0.12)', 'rgba(16, 185, 129, 0.25)'];
         }
         if (isActive) {
-            return GRADIENTS.emerald;
+            // Brand dark green: white text on the old #059669 end was
+            // only 3.77:1 (subtitle ~2.3:1); #0B3D2E/#064E3B pass 4.5:1.
+            return ['#0B3D2E', '#064E3B'];
         }
         return [COLORS.darkCard, COLORS.darkCard];
     };
@@ -137,12 +140,38 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
     };
 
     const getSlotOpenTimeString = (slot: TimeSlot): string => {
+        if (language === 'bn') {
+            switch (slot) {
+                case 'morning': return 'সকাল ৮টা';
+                case 'noon': return 'দুপুর ১টা';
+                case 'night': return 'সন্ধ্যা ৬টা';
+            }
+        }
         switch (slot) {
             case 'morning': return '8:00 AM';
             case 'noon': return '1:00 PM';
             case 'night': return '6:00 PM';
         }
     };
+
+    // A locked slot whose opening time has already passed today opens
+    // tomorrow — saying "opens today" then would be wrong information.
+    const opensTomorrow = (slot: TimeSlot): boolean => {
+        const now = new Date();
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        return nowMinutes >= SLOT_OPEN_HOURS[slot] * 60;
+    };
+
+    const getOpensAtMessage = (): string => {
+        const key = opensTomorrow(slot) ? 'taskCard.opensTomorrow' : 'taskCard.opensAt';
+        return t(key).replace('{{time}}', getSlotOpenTimeString(slot));
+    };
+
+    const getOpensInMinMessage = (minutesUntil: number): string =>
+        t('taskCard.opensInMin').replace(
+            '{{n}}',
+            formatNumberByLanguage(minutesUntil, language)
+        );
 
     const getLockedSlotMessage = () => {
         switch (slot) {
@@ -206,8 +235,8 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
         if (isCompleted) return `${slotName}. ${t('taskCard.completedTapToView')}`;
         if (isActive) return `${slotName}. ${t('taskCard.write') || 'Write'}`;
         const minutesUntil = getMinutesUntilSlot(slot);
-        if (minutesUntil <= 60) return `${slotName}. ${t('taskCard.opensInMin').replace('{{n}}', String(minutesUntil))}`;
-        return `${slotName}. ${t('taskCard.opensAt').replace('{{time}}', getSlotOpenTimeString(slot))}`;
+        if (minutesUntil <= 60) return `${slotName}. ${getOpensInMinMessage(minutesUntil)}`;
+        return `${slotName}. ${getOpensAtMessage()}`;
     };
 
     return (
@@ -222,7 +251,7 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
             accessibilityLabel={getAccessibilityLabel()}
         >
             <LinearGradient
-                colors={getCardGradients() as readonly [string, string, ...string[]]}
+                colors={getCardGradients()}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={[
@@ -257,13 +286,13 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
                             if (minutesUntil <= 60) {
                                 return (
                                     <Text style={[styles.lockedTimingText, { fontFamily: getFontFamily('regular', language) }]}>
-                                        {t('taskCard.opensInMin').replace('{{n}}', String(minutesUntil))}
+                                        {getOpensInMinMessage(minutesUntil)}
                                     </Text>
                                 );
                             }
                             return (
                                 <Text style={[styles.lockedTimingText, { fontFamily: getFontFamily('regular', language) }]}>
-                                    {t('taskCard.opensAt').replace('{{time}}', getSlotOpenTimeString(slot))}
+                                    {getOpensAtMessage()}
                                 </Text>
                             );
                         })()}
@@ -284,7 +313,7 @@ export function TaskCard({ slot, isActive, isCompleted, onPress }: TaskCardProps
                         </View>
                     ) : (
                         <View testID="locked-badge" style={styles.lockedBadge}>
-                            <Lock size={18} color="rgba(255,255,255,0.4)" />
+                            <Lock size={18} color="rgba(255,255,255,0.65)" />
                         </View>
                     )}
                 </View>
@@ -358,17 +387,20 @@ const styles = StyleSheet.create({
     },
     subtitle: {
         fontSize: 13,
-        color: 'rgba(255,255,255,0.6)',
+        // 0.75 white passes 4.5:1 on both the locked card and the
+        // active brand-green gradient.
+        color: 'rgba(255,255,255,0.75)',
         flexWrap: 'wrap',
     },
     tapToViewText: {
         fontSize: 12,
-        color: 'rgba(255,255,255,0.5)',
+        color: 'rgba(255,255,255,0.7)',
         marginTop: 2,
     },
     lockedTimingText: {
         fontSize: 11,
-        color: 'rgba(255,255,255,0.4)',
+        // Was 0.4 white (~3.8:1 on the locked card); 0.65 passes 4.5:1.
+        color: 'rgba(255,255,255,0.65)',
         marginTop: 2,
     },
     rightSection: {
