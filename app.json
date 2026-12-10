@@ -12,7 +12,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#064E3B"
+      "backgroundColor": "#0B3D2E"
     },
     "ios": {
       "supportsTablet": true,
@@ -21,7 +21,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#064E3B"
+        "backgroundColor": "#0B3D2E"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -52,7 +52,8 @@
           "color": "#10B981"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "./plugins/withBrandIcon.js"
     ],
     "extra": {
       "router": {},
